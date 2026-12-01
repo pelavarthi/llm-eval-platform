@@ -1,0 +1,6 @@
+{"id": "math-1", "prompt": "What is 7 + 8?", "expected": "15", "tags": ["arithmetic"]}
+{"id": "math-2", "prompt": "What is 12 * 9?", "expected": "108", "tags": ["arithmetic"]}
+{"id": "math-3", "prompt": "What is 100 divided by 4?", "expected": "25", "tags": ["arithmetic"]}
+{"id": "math-4", "prompt": "What is the square root of 144?", "expected": "12", "tags": ["arithmetic"]}
+{"id": "math-5", "prompt": "If x + 5 = 12, what is x?", "expected": "7", "tags": ["algebra"]}
+{"id": "math-6", "prompt": "What is 15% of 200?", "expected": "30", "tags": ["arithmetic"]}

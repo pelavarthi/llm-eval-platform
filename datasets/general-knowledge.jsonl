@@ -1,0 +1,8 @@
+{"id": "capitals-1", "prompt": "What is the capital of France?", "expected": "Paris", "tags": ["geography", "factual"]}
+{"id": "capitals-2", "prompt": "What is the capital of Japan?", "expected": "Tokyo", "tags": ["geography", "factual"]}
+{"id": "science-1", "prompt": "What planet is known as the Red Planet?", "expected": "Mars", "tags": ["science", "factual"]}
+{"id": "science-2", "prompt": "What is the chemical symbol for water?", "expected": "H2O", "tags": ["science", "factual"]}
+{"id": "history-1", "prompt": "In what year did humans first land on the Moon?", "expected": "1969", "tags": ["history", "factual"]}
+{"id": "history-2", "prompt": "Who wrote the play Romeo and Juliet?", "expected": "William Shakespeare", "tags": ["history", "factual"]}
+{"id": "reasoning-1", "prompt": "If a train travels 60 miles in 1 hour, how far does it travel in 2.5 hours at the same speed?", "expected": "150 miles", "tags": ["reasoning", "math"]}
+{"id": "reasoning-2", "prompt": "What comes next in the sequence 2, 4, 8, 16?", "expected": "32", "tags": ["reasoning", "math"]}
