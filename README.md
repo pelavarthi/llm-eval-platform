@@ -42,3 +42,32 @@ pass `--answers`, a JSON file mapping prompts to answers):
 ```bash
 python -m llmeval datasets/math.jsonl --out runs/math.json
 ```
+
+## Prompt regression tests
+
+A prompt version is a JSON file with a name, a version, and a template
+containing `{prompt}` where the case prompt goes — see `prompts/qa-v1.json`
+and `prompts/qa-v2.json`. Run the same dataset under two versions and the
+gate fails if any metric drops:
+
+```bash
+python -m llmeval regress datasets/math.jsonl \
+    --old prompts/qa-v1.json --new prompts/qa-v2.json \
+    --answers answers.json --out runs/regression.json
+```
+
+`--answers` maps the exact text the model sees (the prompt after the
+template is applied) to answers. `--tolerance metric=value` lets a named
+metric drop by that much and still pass; without it, no metric may drop.
+The command exits 1 when the gate fails, so it works as a CI check:
+
+```python
+from llmeval import FakeModel, PromptVersion, load_dataset, run_regression
+
+old = PromptVersion("qa", "v1", "{prompt}")
+new = PromptVersion("qa", "v2", "Answer briefly: {prompt}")
+report = run_regression(FakeModel(answers), load_dataset("datasets/math.jsonl"), old, new)
+print(report.passed)    # False if any metric dropped
+print(report.failures)  # ["exact_match"] — the metrics that dropped
+report.save("runs/regression.json")
+```
