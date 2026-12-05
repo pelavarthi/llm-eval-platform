@@ -21,6 +21,17 @@ a named metric to drop by that much. The command exits 1 when the gate
 fails, so it works as a check in CI. ``--answers`` maps the exact text the
 model sees — the case prompt after the version's template is applied —
 to answers, so each version gets its own entries.
+
+Compare two or more scored runs side by side:
+
+    python -m llmeval compare runs/a-scores.json runs/b-scores.json \\
+        --labels model-a model-b --dataset datasets/math.jsonl \\
+        --out runs/comparison.json --md runs/comparison.md \\
+        --html runs/comparison.html
+
+``--labels`` names each report in the tables; without it, the model name
+is used. ``--dataset`` adds the per-tag breakdowns. ``--md`` and
+``--html`` write the same comparison as a Markdown or HTML report.
 """
 
 import argparse
@@ -28,12 +39,13 @@ import json
 import sys
 from pathlib import Path
 
+from .compare import compare_reports, to_html, to_markdown
 from .dataset import load_dataset
 from .model import FakeModel
 from .prompts import load_prompt
 from .regression import run_regression
 from .runner import run_dataset
-from .scorers import FakeJudge, score_run
+from .scorers import FakeJudge, ScoreReport, score_run
 
 
 def _load_answers(path):
@@ -92,8 +104,42 @@ def _regress_command(args):
     return 0 if report.passed else 1
 
 
+def _compare_command(args):
+    reports = [ScoreReport.load(path) for path in args.reports]
+    dataset = load_dataset(args.dataset) if args.dataset else None
+    report = compare_reports(reports, labels=args.labels, dataset=dataset)
+    report.save(args.out)
+    print(f"compared {len(reports)} runs on {report.dataset} "
+          f"({', '.join(report.labels)}) -> {args.out}")
+    for name in sorted(report.best):
+        print(f"  best {name}: {report.best[name]} "
+              f"({report.means[report.best[name]][name]:.2f})")
+    if args.md:
+        Path(args.md).write_text(to_markdown(report), encoding="utf-8")
+        print(f"markdown report -> {args.md}")
+    if args.html:
+        Path(args.html).write_text(to_html(report), encoding="utf-8")
+        print(f"html report -> {args.html}")
+    return 0
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "compare":
+        parser = argparse.ArgumentParser(
+            prog="llmeval compare",
+            description="Compare two or more scored runs side by side.")
+        parser.add_argument("reports", nargs="+",
+                            help="score report JSON files to compare")
+        parser.add_argument("--labels", nargs="+",
+                            help="name for each report, in order")
+        parser.add_argument("--dataset",
+                            help="JSONL dataset file, for per-tag breakdowns")
+        parser.add_argument("--out", required=True,
+                            help="where to write the comparison JSON")
+        parser.add_argument("--md", help="also write the Markdown report here")
+        parser.add_argument("--html", help="also write the HTML report here")
+        return _compare_command(parser.parse_args(argv[1:]))
     if argv and argv[0] == "regress":
         parser = argparse.ArgumentParser(
             prog="llmeval regress",

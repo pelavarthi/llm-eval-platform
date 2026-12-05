@@ -71,3 +71,29 @@ print(report.passed)    # False if any metric dropped
 print(report.failures)  # ["exact_match"] — the metrics that dropped
 report.save("runs/regression.json")
 ```
+
+## Comparison + reports
+
+Score two or more runs, then put them side by side. The comparison
+table shows each metric's mean per run, marks the best run with ★, and
+breaks the same means down per tag when you pass the dataset, so a
+model that wins overall but loses on math still shows up:
+
+```bash
+python -m llmeval compare runs/a-scores.json runs/b-scores.json \
+    --labels model-a model-b --dataset datasets/math.jsonl \
+    --out runs/comparison.json --md runs/comparison.md \
+    --html runs/comparison.html
+```
+
+```python
+from llmeval import ComparisonReport, compare_reports, to_markdown
+
+comparison = compare_reports([report_a, report_b], dataset=dataset)
+print(comparison.best)    # {"exact_match": "model-a", ...}
+print(comparison.tags["math"]["model-a"]["exact_match"])
+Path("runs/comparison.md").write_text(to_markdown(comparison))
+```
+
+Reports must cover the same dataset, and labels must be unique — both
+fail loudly instead of producing a misleading table.
