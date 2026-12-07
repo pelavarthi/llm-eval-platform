@@ -1,6 +1,53 @@
 # llm-eval-platform
 LLM eval platform in Python: golden datasets, prompt regression tests, and an LLM judge that scores answers.
 
+## Quick start
+
+```bash
+python3 demo.py            # runs the whole pipeline, checks the guarantees
+sh demo.sh                 # same thing, if you prefer a script
+```
+
+The demo runs a good model and a sloppy model over the general
+knowledge set, scores both, checks the v2 prompt against v1, compares
+the two runs, calibrates the judge against human labels, and prices
+the good run. Everything lands in `runs/demo/` — the run and score
+JSON, the regression report, the comparison as JSON/Markdown/HTML,
+the calibration report, and the cost summary. It exits 1 if any check
+fails, so it doubles as a smoke test. The prompt change is a real
+example: v2 ("answer with just the answer") lifts exact match from
+0.88 to 1.00 over v1, so the gate passes with room to spare.
+
+## How it fits together
+
+```
+datasets/*.jsonl ──► runner ──► run.json ──► scorers ──► scores.json
+                     (any model)               │  ▲
+                  prompts v1/v2                │  │ judge
+                     │                         ▼  │
+                     └──► regression ──► comparison ──► .md / .html
+                                              │
+                          labels.jsonl ──► calibration
+                          pricing ──► costs ──► budget check
+```
+
+One idea runs through all of it: a dataset is a contract, a run is a
+record, and every later step reads the record instead of re-running
+the model. Models and judges are pluggable — the fakes in this repo
+are the contract a real adapter has to meet.
+
+## What the demo checks
+
+The demo is not a tour, it is a smoke test. It fails (exit 1) when:
+
+- the good run had any errors
+- any score falls outside 0..1
+- the good model's exact match drops below 0.5
+- the v2 prompt regresses any metric vs v1
+- the judge agrees with the human labels less than 80% of the time
+- the run goes over the $1.00 / 60s budget
+- the comparison fails to name a best run for some metric
+
 ## Golden datasets
 
 A dataset is a JSONL file in `datasets/`, one case per line:
@@ -133,4 +180,48 @@ from llmeval import Budget, Pricing, summarize_cost
 summary = summarize_cost(run_result, Pricing("gpt-4o", 0.005, 0.015))
 Budget(max_cost=1.00, max_seconds=60.0).check(summary)
 print(summary.total_cost, summary.p95_latency)
+```
+
+## Plugging in a real model
+
+A model is anything with a `name` and a `complete(prompt)` method.
+The fake one in `llmeval/model.py` answers from a lookup table; a real
+one calls an API and returns the text:
+
+```python
+from llmeval import load_dataset, run_dataset
+
+class MyModel:
+    name = "my-model"
+
+    def complete(self, prompt):
+        return call_the_api(prompt)   # your client here
+
+result = run_dataset(MyModel(), load_dataset("datasets/math.jsonl"))
+```
+
+Everything downstream — scoring, regression, comparison, calibration,
+cost — reads the run record, so it works unchanged with a real model.
+The only thing that changes is where the answers come from.
+
+## Plugging in a real judge
+
+A judge is anything with a `name` and a `judge(prompt, expected,
+output)` method returning a 0..1 score and a one-line reason (see
+`JudgeVerdict` in `llmeval/scorers.py`). Before trusting it, calibrate
+it against human labels with `python -m llmeval calibrate` — a judge
+is only worth what it agrees with a human on, and the threshold sweep
+tells you where to set the bar.
+
+## Project layout
+
+```
+llmeval/            the package: dataset, model, runner, scorers,
+                    prompts, regression, compare, calibration, costs
+datasets/           golden sets: general-knowledge.jsonl, math.jsonl
+prompts/            versioned prompt templates (qa-v1, qa-v2)
+demo/               demo fixtures: answers, sloppy answers, human labels
+tests/              one test file per module, plus the demo end to end
+demo.py             the end-to-end demo — runs everything, checks the
+                    guarantees, exits 1 if any check fails
 ```

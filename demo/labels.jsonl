@@ -1,0 +1,8 @@
+{"case_id": "capitals-1", "label": 1.0}
+{"case_id": "capitals-2", "label": 1.0}
+{"case_id": "science-1", "label": 1.0}
+{"case_id": "science-2", "label": 1.0}
+{"case_id": "history-1", "label": 1.0}
+{"case_id": "history-2", "label": 1.0}
+{"case_id": "reasoning-1", "label": 1.0, "note": "right answer, wordy"}
+{"case_id": "reasoning-2", "label": 1.0}
