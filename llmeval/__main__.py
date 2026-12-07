@@ -32,6 +32,24 @@ Compare two or more scored runs side by side:
 ``--labels`` names each report in the tables; without it, the model name
 is used. ``--dataset`` adds the per-tag breakdowns. ``--md`` and
 ``--html`` write the same comparison as a Markdown or HTML report.
+
+Calibrate a judge against human labels:
+
+    python -m llmeval calibrate runs/scores.json --labels labels.jsonl \\
+        --out runs/calibration.json
+
+``labels.jsonl`` is one ``{"case_id": ..., "label": 0..1}`` per line.
+Prints agreement, Cohen's kappa, mean absolute error, and the threshold
+where the judge agrees with humans most.
+
+Price a run and check it against a budget:
+
+    python -m llmeval cost runs/math.json --price-in 0.005 \\
+        --price-out 0.015 --budget 1.00 --out runs/costs.json
+
+Prices are dollars per 1k tokens; tokens are estimated from word count.
+The command exits 1 when the run is over budget, so it works as a
+check in CI.
 """
 
 import argparse
@@ -39,12 +57,14 @@ import json
 import sys
 from pathlib import Path
 
+from .calibration import calibrate, load_labels
 from .compare import compare_reports, to_html, to_markdown
+from .costs import Budget, BudgetExceeded, Pricing, summarize_cost
 from .dataset import load_dataset
 from .model import FakeModel
 from .prompts import load_prompt
 from .regression import run_regression
-from .runner import run_dataset
+from .runner import RunResult, run_dataset
 from .scorers import FakeJudge, ScoreReport, score_run
 
 
@@ -123,8 +143,79 @@ def _compare_command(args):
     return 0
 
 
+def _calibrate_command(args):
+    report = ScoreReport.load(args.report)
+    labels = load_labels(args.labels)
+    result = calibrate(report, labels, threshold=args.threshold)
+    result.save(args.out)
+    print(f"calibrated {report.judge} on {report.dataset} "
+          f"({len(result.cases)} labeled cases)")
+    print(f"  agreement {result.agreement:.2f}  kappa {result.kappa:.2f}  "
+          f"mean abs error {result.mean_abs_error:.2f}")
+    print(f"  confusion tp={result.confusion['tp']} fp={result.confusion['fp']} "
+          f"tn={result.confusion['tn']} fn={result.confusion['fn']}")
+    if result.best_threshold != args.threshold:
+        print(f"  best threshold {result.best_threshold:.2f} "
+              f"(agreement {result.best_agreement:.2f}, "
+              f"vs {result.agreement:.2f} at {args.threshold:.2f})")
+    print(f"calibration -> {args.out}")
+    return 0
+
+
+def _cost_command(args):
+    run = RunResult.load(args.run)
+    pricing = Pricing("cli", input_per_1k=args.price_in,
+                      output_per_1k=args.price_out)
+    summary = summarize_cost(run, pricing)
+    if args.out:
+        summary.save(args.out)
+    print(f"costed {len(summary.cases)} cases on {summary.model} "
+          f"({summary.dataset})")
+    print(f"  total cost ${summary.total_cost:.4f} "
+          f"(${summary.cost_per_case:.4f} per case)")
+    print(f"  latency mean {summary.mean_latency:.3f}s  "
+          f"p50 {summary.p50_latency:.3f}s  p95 {summary.p95_latency:.3f}s  "
+          f"max {summary.max_latency:.3f}s")
+    budget = Budget(max_cost=args.budget, max_seconds=args.max_seconds)
+    try:
+        budget.check(summary)
+    except BudgetExceeded as exc:
+        print(f"OVER BUDGET: {exc}")
+        return 1
+    if args.out:
+        print(f"cost summary -> {args.out}")
+    return 0
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "calibrate":
+        parser = argparse.ArgumentParser(
+            prog="llmeval calibrate",
+            description="Calibrate a judge against human labels.")
+        parser.add_argument("report", help="score report JSON file")
+        parser.add_argument("--labels", required=True,
+                            help="JSONL file of {case_id, label} rows")
+        parser.add_argument("--threshold", type=float, default=0.5,
+                            help="score at or above this counts as right")
+        parser.add_argument("--out", required=True,
+                            help="where to write the calibration JSON")
+        return _calibrate_command(parser.parse_args(argv[1:]))
+    if argv and argv[0] == "cost":
+        parser = argparse.ArgumentParser(
+            prog="llmeval cost",
+            description="Price a run and check it against a budget.")
+        parser.add_argument("run", help="run result JSON file")
+        parser.add_argument("--price-in", type=float, required=True,
+                            help="dollars per 1k input tokens")
+        parser.add_argument("--price-out", type=float, required=True,
+                            help="dollars per 1k output tokens")
+        parser.add_argument("--budget", type=float,
+                            help="max total cost in dollars (exits 1 if over)")
+        parser.add_argument("--max-seconds", type=float,
+                            help="max total time in seconds (exits 1 if over)")
+        parser.add_argument("--out", help="also write the cost summary here")
+        return _cost_command(parser.parse_args(argv[1:]))
     if argv and argv[0] == "compare":
         parser = argparse.ArgumentParser(
             prog="llmeval compare",

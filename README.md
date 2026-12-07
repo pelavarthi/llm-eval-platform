@@ -97,3 +97,40 @@ Path("runs/comparison.md").write_text(to_markdown(comparison))
 
 Reports must cover the same dataset, and labels must be unique — both
 fail loudly instead of producing a misleading table.
+
+## Judge calibration + cost/latency
+
+A judge is only useful if it agrees with a human. Label a few cases
+yourself (one `{"case_id": ..., "label": 0..1}` per line, 1 = the answer
+was right) and calibrate:
+
+```bash
+python -m llmeval calibrate runs/scores.json --labels labels.jsonl \
+    --out runs/calibration.json
+```
+
+The report gives raw agreement, Cohen's kappa (agreement beyond
+chance), mean absolute error, and a confusion table — plus the
+threshold where the judge agrees with humans most, so a generous judge
+can be reined in by raising the bar instead of thrown out.
+
+Every run also has a price. Tokens are estimated from word count
+(~4 per 3 words), so the numbers are for comparing models and catching
+a runaway bill, not an invoice:
+
+```bash
+python -m llmeval cost runs/math.json --price-in 0.005 \
+    --price-out 0.015 --budget 1.00 --out runs/costs.json
+```
+
+The summary lists total and per-case cost plus mean, p50, p95, and max
+latency. `--budget` (dollars) and `--max-seconds` cap a run — the
+command exits 1 when over, so it works as a CI check:
+
+```python
+from llmeval import Budget, Pricing, summarize_cost
+
+summary = summarize_cost(run_result, Pricing("gpt-4o", 0.005, 0.015))
+Budget(max_cost=1.00, max_seconds=60.0).check(summary)
+print(summary.total_cost, summary.p95_latency)
+```
